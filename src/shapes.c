@@ -213,6 +213,9 @@ void DrawCircle(int centerX, int centerY, float radius, Color color)
 // Draw a piece of a circle
 void DrawCircleSector(Vector2 center, float radius, float startAngle, float endAngle, int segments, Color color)
 {
+    // Carousel: angles as in raylib 4+ (degrees, 0 = right, positive = clockwise on screen, like every other rotation in Carousel), mapped onto
+    // raylib 3.7's own (0 = down, positive = anticlockwise), which the code below uses: the same arc is 90 - angle there, in the other order
+    { float carouselStart = 90.0f - endAngle; endAngle = 90.0f - startAngle; startAngle = carouselStart; }
     if (radius <= 0.0f) radius = 0.1f;  // Avoid div by zero
 
     // Function expects (endAngle > startAngle)
@@ -304,6 +307,9 @@ void DrawCircleSector(Vector2 center, float radius, float startAngle, float endA
 
 void DrawCircleSectorLines(Vector2 center, float radius, float startAngle, float endAngle, int segments, Color color)
 {
+    // Carousel: angles as in raylib 4+ (degrees, 0 = right, positive = clockwise on screen, like every other rotation in Carousel), mapped onto
+    // raylib 3.7's own (0 = down, positive = anticlockwise), which the code below uses: the same arc is 90 - angle there, in the other order
+    { float carouselStart = 90.0f - endAngle; endAngle = 90.0f - startAngle; startAngle = carouselStart; }
     if (radius <= 0.0f) radius = 0.1f;  // Avoid div by zero issue
 
     // Function expects (endAngle > startAngle)
@@ -439,6 +445,9 @@ void DrawEllipseLines(int centerX, int centerY, float radiusH, float radiusV, Co
 
 void DrawRing(Vector2 center, float innerRadius, float outerRadius, float startAngle, float endAngle, int segments, Color color)
 {
+    // Carousel: angles as in raylib 4+ (degrees, 0 = right, positive = clockwise on screen, like every other rotation in Carousel), mapped onto
+    // raylib 3.7's own (0 = down, positive = anticlockwise), which the code below uses: the same arc is 90 - angle there, in the other order
+    { float carouselStart = 90.0f - endAngle; endAngle = 90.0f - startAngle; startAngle = carouselStart; }
     if (startAngle == endAngle) return;
 
     // Function expects (outerRadius > innerRadius)
@@ -532,6 +541,9 @@ void DrawRing(Vector2 center, float innerRadius, float outerRadius, float startA
 
 void DrawRingLines(Vector2 center, float innerRadius, float outerRadius, float startAngle, float endAngle, int segments, Color color)
 {
+    // Carousel: angles as in raylib 4+ (degrees, 0 = right, positive = clockwise on screen, like every other rotation in Carousel), mapped onto
+    // raylib 3.7's own (0 = down, positive = anticlockwise), which the code below uses: the same arc is 90 - angle there, in the other order
+    { float carouselStart = 90.0f - endAngle; endAngle = 90.0f - startAngle; startAngle = carouselStart; }
     if (startAngle == endAngle) return;
 
     // Function expects (outerRadius > innerRadius)
