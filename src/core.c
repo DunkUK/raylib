@@ -1840,6 +1840,8 @@ void BeginDrawing(void)
 // End canvas drawing and swap buffers (double buffering)
 void EndDrawing(void)
 {
+    if (IsScreenPaneActive()) EndScreenPane(); // (Carousel: a screen pane left open)
+
 #if (defined(PLATFORM_RPI) || defined(PLATFORM_DRM)) && defined(SUPPORT_MOUSE_CURSOR_NATIVE)
     // On native mode we have no system mouse cursor, so,
     // we draw a small rectangle for user reference
@@ -1981,10 +1983,120 @@ void EndMode3D(void)
     rlDisableDepthTest();           // Disable DEPTH_TEST for 2D
 }
 
+//----------------------------------------------------------------------------------
+// (Carousel) Screen panes, for split screen: part of the window, drawn as if it were the whole window.  While a pane's active,
+// GetScreenWidth/Height are its size, the viewport and 2D projection are its own, drawing is clipped to it (so ClearBackground only
+// clears it), BeginMode3D takes its aspect, the mouse is relative to its corner (SetMouseOffset), and BeginScissorMode is within it.
+// EndTextureMode and EndScissorMode come back to the pane, not the whole window
+//----------------------------------------------------------------------------------
+static struct {
+    bool active;
+    int x, y, width, height;        // Screen pixels, from the top left
+    bool inTexture;                 // Drawing into a render texture (BeginTextureMode) inside the pane: no pane clipping there
+    Vector2 savedMouseOffset;       // The mouse offset before the pane (restored by EndScreenPane)
+} paneState = { 0 };
+
+// Scissor for a rectangle in screen pixels (top left origin), in the framebuffer's (render pixels, bottom left origin)
+static void PaneScissor(int x, int y, int width, int height)
+{
+    float scaleX = (CORE.Window.screen.width > 0)? (float)CORE.Window.render.width/(float)CORE.Window.screen.width : 1.0f;
+    float scaleY = (CORE.Window.screen.height > 0)? (float)CORE.Window.render.height/(float)CORE.Window.screen.height : 1.0f;
+    int left = (int)(x*scaleX);
+    int top = (int)(y*scaleY);
+    int right = (int)((x + width)*scaleX);
+    int bottom = (int)((y + height)*scaleY);
+    if (right < left) right = left;
+    if (bottom < top) bottom = top;
+    rlScissor(left, CORE.Window.render.height - bottom, right - left, bottom - top);
+}
+
+// The pane's viewport, projection, clipping and size (on starting it, and coming back to it from a render texture)
+static void ApplyScreenPane(void)
+{
+    rlDrawRenderBatchActive();      // Update and draw internal render batch
+
+    float scaleX = (CORE.Window.screen.width > 0)? (float)CORE.Window.render.width/(float)CORE.Window.screen.width : 1.0f;
+    float scaleY = (CORE.Window.screen.height > 0)? (float)CORE.Window.render.height/(float)CORE.Window.screen.height : 1.0f;
+    int left = (int)(paneState.x*scaleX);
+    int top = (int)(paneState.y*scaleY);
+    int right = (int)((paneState.x + paneState.width)*scaleX);
+    int bottom = (int)((paneState.y + paneState.height)*scaleY);
+    if (right <= left) right = left + 1;
+    if (bottom <= top) bottom = top + 1;
+
+    rlViewport(left, CORE.Window.render.height - bottom, right - left, bottom - top);
+
+    rlMatrixMode(RL_PROJECTION);    // Switch to projection matrix
+    rlLoadIdentity();               // Reset current matrix (projection)
+    rlOrtho(0, right - left, bottom - top, 0, 0.0f, 1.0f); // (As SetupViewport's, for the pane: top-left corner is (0, 0))
+    rlMatrixMode(RL_MODELVIEW);     // Switch back to modelview matrix
+    rlLoadIdentity();               // Reset current matrix (modelview)
+    rlMultMatrixf(MatrixToFloat(CORE.Window.screenScale)); // Apply screen scaling (as BeginDrawing)
+
+    rlEnableScissorTest();
+    PaneScissor(paneState.x, paneState.y, paneState.width, paneState.height);
+
+    CORE.Window.currentFbo.width = paneState.width;
+    CORE.Window.currentFbo.height = paneState.height;
+}
+
+// Start drawing into part of the window as if it were the whole window (see above).  x, y, width, height: screen pixels
+void BeginScreenPane(int x, int y, int width, int height)
+{
+    if (paneState.active) EndScreenPane();
+
+    paneState.active = true;
+    paneState.x = x;
+    paneState.y = y;
+    paneState.width = (width > 1)? width : 1;
+    paneState.height = (height > 1)? height : 1;
+    paneState.inTexture = false;
+    paneState.savedMouseOffset = CORE.Input.Mouse.offset;
+    CORE.Input.Mouse.offset = (Vector2){ paneState.savedMouseOffset.x - (float)x, paneState.savedMouseOffset.y - (float)y };
+
+    ApplyScreenPane();
+}
+
+// Back to the whole window
+void EndScreenPane(void)
+{
+    if (!paneState.active) return;
+
+    rlDrawRenderBatchActive();      // Update and draw internal render batch
+    if (paneState.inTexture) rlDisableFramebuffer(); // (A render texture left open in the pane)
+    rlDisableScissorTest();
+
+    CORE.Input.Mouse.offset = paneState.savedMouseOffset;
+    paneState.active = false;
+    paneState.inTexture = false;
+
+    SetupViewport(CORE.Window.render.width, CORE.Window.render.height);
+    CORE.Window.currentFbo.width = CORE.Window.screen.width;
+    CORE.Window.currentFbo.height = CORE.Window.screen.height;
+}
+
+bool IsScreenPaneActive(void)
+{
+    return paneState.active;
+}
+
+// The active pane (screen pixels), or the whole window
+Rectangle GetScreenPane(void)
+{
+    if (paneState.active) return (Rectangle){ (float)paneState.x, (float)paneState.y, (float)paneState.width, (float)paneState.height };
+    return (Rectangle){ 0.0f, 0.0f, (float)CORE.Window.screen.width, (float)CORE.Window.screen.height };
+}
+
 // Initializes render texture for drawing
 void BeginTextureMode(RenderTexture2D target)
 {
     rlDrawRenderBatchActive();      // Update and draw internal render batch
+
+    if (paneState.active)
+    {
+        rlDisableScissorTest();     // (Carousel: the pane's clipping is in window pixels: not for the texture)
+        paneState.inTexture = true;
+    }
 
     rlEnableFramebuffer(target.id); // Enable render target
 
@@ -2015,6 +2127,14 @@ void EndTextureMode(void)
     rlDrawRenderBatchActive();      // Update and draw internal render batch
 
     rlDisableFramebuffer();         // Disable render target (fbo)
+
+    if (paneState.active)
+    {
+        // (Carousel: back to the screen pane, not the whole window)
+        paneState.inTexture = false;
+        ApplyScreenPane();
+        return;
+    }
 
     // Set viewport to default framebuffer size
     SetupViewport(CORE.Window.render.width, CORE.Window.render.height);
@@ -2055,6 +2175,18 @@ void BeginScissorMode(int x, int y, int width, int height)
 {
     rlDrawRenderBatchActive();      // Update and draw internal render batch
 
+    if (paneState.active && !paneState.inTexture)
+    {
+        // (Carousel: x, y are within the screen pane, and it stays within the pane)
+        int left = paneState.x + ((x > 0)? x : 0);
+        int top = paneState.y + ((y > 0)? y : 0);
+        int right = paneState.x + ((x + width < paneState.width)? x + width : paneState.width);
+        int bottom = paneState.y + ((y + height < paneState.height)? y + height : paneState.height);
+        rlEnableScissorTest();
+        PaneScissor(left, top, (right > left)? right - left : 0, (bottom > top)? bottom - top : 0);
+        return;
+    }
+
     rlEnableScissorTest();
     rlScissor(x, CORE.Window.currentFbo.height - (y + height), width, height);
 }
@@ -2063,6 +2195,11 @@ void BeginScissorMode(int x, int y, int width, int height)
 void EndScissorMode(void)
 {
     rlDrawRenderBatchActive();      // Update and draw internal render batch
+    if (paneState.active && !paneState.inTexture)
+    {
+        PaneScissor(paneState.x, paneState.y, paneState.width, paneState.height); // (Carousel: back to the pane's clipping)
+        return;
+    }
     rlDisableScissorTest();
 }
 

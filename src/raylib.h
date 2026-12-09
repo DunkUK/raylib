@@ -971,6 +971,10 @@ RLAPI void BeginBlendMode(int mode);                              // Begin blend
 RLAPI void EndBlendMode(void);                                    // End blending mode (reset to default: alpha blending)
 RLAPI void BeginScissorMode(int x, int y, int width, int height); // Begin scissor mode (define screen area for following drawing)
 RLAPI void EndScissorMode(void);                                  // End scissor mode
+RLAPI void BeginScreenPane(int x, int y, int width, int height);   // (Carousel) Split screen: draw into part of the window as if it were the whole window (its size, viewport, clipping, mouse)
+RLAPI void EndScreenPane(void);                                    // (Carousel) Back to the whole window
+RLAPI bool IsScreenPaneActive(void);                               // (Carousel) In a screen pane
+RLAPI Rectangle GetScreenPane(void);                               // (Carousel) The screen pane (screen pixels), or the whole window
 RLAPI void BeginVrStereoMode(VrStereoConfig config);              // Begin stereo rendering (requires VR simulator)
 RLAPI void EndVrStereoMode(void);                                 // End stereo rendering (requires VR simulator)
 
