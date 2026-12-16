@@ -86,7 +86,7 @@
 #if defined(GRAPHICS_API_OPENGL_11) || defined(GRAPHICS_API_OPENGL_33)
     #define DEFAULT_BATCH_BUFFER_ELEMENTS   8192    // Default internal render batch limits
 #elif defined(GRAPHICS_API_OPENGL_ES2)
-    #define DEFAULT_BATCH_BUFFER_ELEMENTS   2048    // Default internal render batch limits
+    #define DEFAULT_BATCH_BUFFER_ELEMENTS   8192    // Default internal render batch limits (Carousel: as desktop, see rlgl.h)
 #endif
 
 #define DEFAULT_BATCH_BUFFERS            1      // Default number of batch buffers (multi-buffering)

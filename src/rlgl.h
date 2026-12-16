@@ -139,10 +139,9 @@
         #define DEFAULT_BATCH_BUFFER_ELEMENTS   8192
     #endif
     #if defined(GRAPHICS_API_OPENGL_ES2)
-        // We reduce memory sizes for embedded systems (RPI and HTML5)
-        // NOTE: On HTML5 (emscripten) this is allocated on heap,
-        // by default it's only 16MB!...just take care...
-        #define DEFAULT_BATCH_BUFFER_ELEMENTS   2048
+        // (Carousel: the same as desktop, so a scene behaves the same on the web as on Windows.  8192 quads is 32768 vertices, which
+        // still fits the ES2 batch's 16-bit indices; about 0.8 MB, and the web build grows its memory)
+        #define DEFAULT_BATCH_BUFFER_ELEMENTS   8192
     #endif
 #endif
 #ifndef DEFAULT_BATCH_BUFFERS
@@ -1146,7 +1145,9 @@ void rlEnd(void)
         // WARNING: If we are between rlPushMatrix() and rlPopMatrix() and we need to force a rlDrawRenderBatch(),
         // we need to call rlPopMatrix() before to recover *RLGL.State.currentMatrix (RLGL.State.modelview) for the next forced draw call!
         // If we have multiple matrix pushed, it will require "RLGL.State.stackCounter" pops before launching the draw
-        for (int i = RLGL.State.stackCounter; i >= 0; i--) rlPopMatrix();
+        // (Carousel: no rlPopMatrix() here, as in raylib 4.  Vertices are already transformed on the CPU while a matrix is pushed, and
+        // rlDrawRenderBatch() draws with the current modelview and projection, so the flush is safe as it is.  The pops lost the 2D
+        // projection that BeginMode3D() saves, leaving the UI invisible until the window was resized: CarouselBuild/Audit/Rendering)
         rlDrawRenderBatch(RLGL.currentBatch);
     }
 }
@@ -2337,7 +2338,9 @@ bool rlCheckRenderBatchLimit(int vCount)
     bool overflow = false;
 
 #if defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2)
-    if ((RLGL.currentBatch->vertexBuffer[RLGL.currentBatch->currentBuffer].vCounter + vCount) >=
+    // (Carousel: with a margin of 4, for the up to 3 alignment vertices rlBegin() can add after this check when the mode changes, and so
+    // that rlEnd()'s forced flush (vCounter >= elementsCount*4 - 4) never fires after a checked primitive)
+    if ((RLGL.currentBatch->vertexBuffer[RLGL.currentBatch->currentBuffer].vCounter + vCount + 4) >=
         (RLGL.currentBatch->vertexBuffer[RLGL.currentBatch->currentBuffer].elementsCount*4))
     {
         overflow = true;
